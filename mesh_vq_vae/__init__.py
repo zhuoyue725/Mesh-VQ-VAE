@@ -1,7 +1,8 @@
 from .data import DatasetMeshFromSmpl, DatasetMeshTest, DatasetMeshDisentangled
-from .model import MeshVQVAE, FullyConvAE
+from .model import MeshVQVAE, FullyConvAE, FullyConvAE400, PointVQVAE
 from .train import (
     MeshVQVAE_Train,
+    PointVQVAE_Train
 )
 from .utils import (
     set_seed,

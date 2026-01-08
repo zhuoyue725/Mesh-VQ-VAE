@@ -460,11 +460,11 @@ class FullyConvAE(nn.Module):
         return out_pc
 
     def forward_till_layer_n(self, in_pc, layer_n):
-        out_pc = in_pc.clone()
+        out_pc = in_pc.clone() # [16, 6890, 3]
 
         for i in range(layer_n):
             if self.test_mode == False:
-                out_pc = self.forward_one_conv_layer_batch(out_pc, self.layer_lst[i])
+                out_pc = self.forward_one_conv_layer_batch(out_pc, self.layer_lst[i]) # [16, 6890, 32] [16, 1925, 32] [16, 1925, 64] [16, 400, 64] [16, 400, 128] [16, 54, 128] [16, 54, 9]
             else:
                 out_pc = self.forward_one_conv_layer_batch_during_test(
                     out_pc, self.layer_lst[i]
@@ -476,7 +476,7 @@ class FullyConvAE(nn.Module):
 
     def forward_from_layer_n(self, in_pc, layer_n):
         out_pc = in_pc.clone()
-
+        # [16, 54, 9] [16, 54, 128] [16, 400, 128] [16, 400, 64] [16, 1925, 64] [16, 1925, 32] [16, 6890, 32] [16, 6890, 3]
         for i in range(layer_n, self.layer_num):
             if i < (self.layer_num - 1):
                 if self.test_mode == False:

@@ -1,0 +1,51 @@
+train:
+  batch: 16
+  lr: 5e-5
+  device: 'cuda'
+  epochs: 500
+  workers: 8
+  train_steps: 500
+  eval_steps: 50
+  
+  
+model:
+  num_embeddings: 512
+  embedding_dim: 9
+  commitment_cost: 0.25
+  decay: 0.99
+  num_quantizer: 1
+  
+modelconv:
+  batch: 16
+  connection_folder: body_models/ConnectionMatrices/
+  
+  # 初始连接必须设为 400 点的矩阵，即原先的 _pool3 或 _pool4
+  initial_connection_fn: body_models/ConnectionMatrices/_pool3.npy
+  
+  # 重新排列层级序列
+  # Encoder: [400->400, 400->400, 400->400, 400->54, 54->54]
+  # Decoder: [54->54, 54->400, 400->400, 400->400, 400->400]
+  connection_layer_lst: [
+    "pool4", "pool4", "pool4", "pool5", "pool6",  # Encoder 部分 (到 54点)
+    "unpool6", "unpool4", "unpool4", "unpool4", "unpool4" # Decoder 部分 (回到 400点)
+  ]
+  
+  # 通道数适配你的设计方案
+  # 对应层: 400(32), 400(64), 400(128), 54(128), 54(9) | 54(128), 400(128), 400(64), 400(32), 400(3)
+  channel_lst: [32, 64, 128, 128, 9, 128, 128, 64, 32, 3]
+  
+  # 卷积核数量设置 (0 表示纯残差/池化层)
+  weight_num_lst: [9, 9, 9, 0, 9, 9, 0, 9, 9, 9]
+  
+  # 残差率设置 (0 表示纯卷积，1 表示纯池化/不改变特征仅改变拓扑)
+  # pool5 是下采样层 (400->54)，unpool4 是上采样层 (54->400)，建议设为 0 以通过卷积学习特征
+  residual_rate_lst: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+dataset:
+  train_path: 'datasets/bedlam_animations'
+  finetune_path: 'datasets/3DPW/train'
+  val_path: 'datasets/3DPW/3DPW_validation.npz'
+  test_path: 'datasets/3DPW/3DPW_test.npz'
+
+
+checkpoint: "checkpoint/mesh-vqvae_54"

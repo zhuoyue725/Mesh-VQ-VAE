@@ -15,7 +15,24 @@ from ..utils.eval import *
 from statistics import mean
 from loguru import logger
 import os
-
+import numpy as np
+def apply_fixed_sampling(data, index_file = "/home/zzb/pydata/recons/MEGA/Mesh-VQ-VAE/body_models/sampled_indices_400.npy"):
+    """
+    data: torch.Tensor [16, 6890, 3]
+    index_file: .npy 文件路径
+    """
+    # 1. 加载索引并转为 torch.LongTensor
+    # 形状为 [16, 400]
+    indices = torch.from_numpy(np.load(index_file)).long().to(data.device)
+    
+    # 2. 准备 gather 所需的维度 [16, 400, 3]
+    # 将索引扩展到与数据通道数一致
+    indices_expanded = indices.unsqueeze(-1).expand(-1, -1, data.size(-1))
+    
+    # 3. 执行采样
+    sampled_data = torch.gather(data, 1, indices_expanded)
+    
+    return sampled_data
 
 class MeshVQVAE_Train(Train):
     def __init__(
@@ -100,8 +117,10 @@ class MeshVQVAE_Train(Train):
             for data in self.training_loader:
                 data = data.to(self.device)
                 self.optimizer.zero_grad()
-                vq_loss, data_recon, perplexity = self.model(data)
-                recon_error = v2v(data, data_recon)
+
+                data_400 = apply_fixed_sampling(data)
+                vq_loss, data_recon, perplexity = self.model(data_400)
+                recon_error = v2v(data_400, data_recon)
                 loss = recon_error + vq_loss
                 loss.backward()
                 self.train_loss.append(loss.item())
@@ -115,11 +134,13 @@ class MeshVQVAE_Train(Train):
                         for data in self.validation_loader:
                             while j < num_validation_batches:
                                 data = data.to(self.device)
+                                data_400 = apply_fixed_sampling(data)
+
                                 # data_recon, vq_loss_val = self.model(data)
                                 vq_loss_val, data_recon, perplexity_val = self.model(
-                                    data
+                                    data_400
                                 )
-                                recon_error_val = v2v(data, data_recon)
+                                recon_error_val = v2v(data_400, data_recon)
                                 val_loss = recon_error_val + vq_loss_val
                                 self.validation_loss.append(val_loss.item())
                                 self.validation_v2v.append(
@@ -140,14 +161,14 @@ class MeshVQVAE_Train(Train):
                             save=f"{self.follow.path_samples}/{int((i)/self.train_steps)}-reconstruction.png",
                         )
                         plot_meshes(
-                            data[:4].to(self.device),
+                            data_400[:4].to(self.device),
                             self.f,
                             self.device,
                             show=False,
                             save=f"{self.follow.path_samples}/{int((i)/self.train_steps)}-real.png",
                         )
                         colored_mesh = get_colors_from_meshes(
-                            data.to(self.device),
+                            data_400.to(self.device),
                             data_recon,
                             0,
                             3,

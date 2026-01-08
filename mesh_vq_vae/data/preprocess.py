@@ -12,6 +12,7 @@ def pkl_to_npz(folder, set, save_path):
 
     for seq in tqdm(sequences):
         data_file = osp.join(folder, "sequenceFiles", set, seq + ".pkl")
+        print(data_file)
 
         data = pkl.load(open(data_file, "rb"), encoding="latin1")
 

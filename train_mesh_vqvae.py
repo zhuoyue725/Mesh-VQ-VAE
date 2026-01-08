@@ -4,8 +4,11 @@ Code for training the Mesh-VQ-VAE.
 
 from mesh_vq_vae import (
     MeshVQVAE,
+    PointVQVAE,
     MeshVQVAE_Train,
+    PointVQVAE_Train,
     FullyConvAE,
+    FullyConvAE400,
     DatasetMeshFromSmpl,
     DatasetMeshTest,
     set_seed,
@@ -19,7 +22,8 @@ import torch
 
 @hydra.main(
     config_path="config_autoencoder",
-    config_name="config_medium",
+    config_name="config_400",
+    # config_name="config_medium",
     version_base=None,
 )
 def main(cfg: DictConfig):
@@ -36,8 +40,10 @@ def main(cfg: DictConfig):
     val_data = DatasetMeshTest(dataset_file=data_path.val_path)
 
     """ Model """
-    fully_conv_ae = FullyConvAE(cfg.modelconv, test_mode=False)
-    mesh_vqvae = MeshVQVAE(fully_conv_ae, **cfg.model)
+    # fully_conv_ae = FullyConvAE(cfg.modelconv, test_mode=False)
+    sparse_conv_ae = FullyConvAE400(cfg.modelconv, test_mode=False)
+    mesh_vqvae = MeshVQVAE(sparse_conv_ae, **cfg.model)
+    # mesh_vqvae = PointVQVAE(sparse_conv_ae, **cfg.model)
     pytorch_total_params = sum(
         p.numel() for p in mesh_vqvae.parameters() if p.requires_grad
     )
@@ -45,6 +51,7 @@ def main(cfg: DictConfig):
 
     """ Training """
     pretrain_mesh_vqvae = MeshVQVAE_Train(
+    # pretrain_mesh_vqvae = PointVQVAE_Train(
         mesh_vqvae,
         train_data,
         val_data,
