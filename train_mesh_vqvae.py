@@ -19,7 +19,7 @@ import torch
 
 @hydra.main(
     config_path="config_autoencoder",
-    config_name="config_medium",
+    config_name="config_medium_400", # config_medium config_small
     version_base=None,
 )
 def main(cfg: DictConfig):

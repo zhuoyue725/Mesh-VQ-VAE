@@ -392,7 +392,7 @@ class FullyConvAE(nn.Module):
         )  # batch*(in_pn+1)*in_channel
         # [16, 6890, 10, 3] 每个顶点的邻接顶点，10表示最大邻接数 6890表示 无
         in_neighbors = in_pc_pad[
-            :, neighbor_id_lstlst # 邻接表 [6890, 10]
+            :, neighbor_id_lstlst # 邻接表 [6890, 10] 点数可以不同，比如[1925, 32]
         ]  # batch*out_pn*max_neighbor_num*in_channel
 
         ####compute output of convolution layer####
@@ -411,16 +411,16 @@ class FullyConvAE(nn.Module):
                 1, 1, weight_num
             )  # out_pn*max_neighbor_num*weight_num
 
-            weights = torch.einsum( # [6890, 10, 32, 3]
+            weights = torch.einsum( # [6890, 10, 32, 3] 邻接顶点的升维+融合权重的矩阵
                 "pmw,wc->pmc", [w_weights, weights]
             )  # out_pn*max_neighbor_num*(out_channel*in_channel)
             weights = weights.view(out_pn, max_neighbor_num, out_channel, in_channel)
 
-            out_neighbors = torch.einsum(
+            out_neighbors = torch.einsum( # 每个邻居进行升维+融合权重
                 "pmoi,bpmi->bpmo", [weights, in_neighbors]
             )  # batch*out_pn*max_neighbor_num*out_channel
 
-            out_pc_conv = out_neighbors.sum(2)
+            out_pc_conv = out_neighbors.sum(2) # 根据上面的求和，每个顶点了融合邻居的信息
 
             out_pc_conv = out_pc_conv + bias
 
@@ -439,7 +439,7 @@ class FullyConvAE(nn.Module):
             ) = residual_layer  # out_channel*in_channel  out_pn*max_neighbor_num
 
             if in_channel != out_channel:
-                in_pc_pad = torch.einsum("oi,bpi->bpo", [weight_res, in_pc_pad])
+                in_pc_pad = torch.einsum("oi,bpi->bpo", [weight_res, in_pc_pad]) # 如果维度不同才进行变换，否则维度不变（不依赖基矩阵）
 
             out_pc_res = []
             if in_pn == out_pn:
@@ -455,7 +455,7 @@ class FullyConvAE(nn.Module):
                     1, max_neighbor_num
                 )
 
-                out_pc_res = torch.einsum("pm,bpmo->bpo", [p_neighbors, in_neighbors])
+                out_pc_res = torch.einsum("pm,bpmo->bpo", [p_neighbors, in_neighbors]) # 没有权重矩阵，直接融合
 
         # print(out_pc_conv.shape, out_pc_res.shape)
         out_pc = out_pc_conv * np.sqrt(1 - residual_rate) + out_pc_res * np.sqrt(
@@ -474,6 +474,7 @@ class FullyConvAE(nn.Module):
                 out_pc = self.forward_one_conv_layer_batch_during_test(
                     out_pc, self.layer_lst[i]
                 )
+            print(f"layer:{i}, shape:{out_pc.shape}")
 
         # out_pc = self.final_linear(out_pc.transpose(1,2)).transpose(1,2) #batch*3*point_num
 

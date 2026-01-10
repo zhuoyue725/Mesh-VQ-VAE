@@ -19,15 +19,15 @@ model:
 modelconv:
   batch: 16
   connection_folder: body_models/ConnectionMatrices/
-  initial_connection_fn: body_models/ConnectionMatrices/_pool0.npy
+  initial_connection_fn: body_models/ConnectionMatrices/_pool4.npy
   connection_layer_lst: ["pool4", "pool5", "pool6","pool7",
   "unpool7","unpool6", "unpool5","unpool4"]
   channel_lst: [ 32, 64, 128, 9, 
   128, 64, 32, 3] # 每个顶点的特征维度/坐标维度
-  weight_num_lst: [17,0, 9,0, 9,0, 9,9, 0,9,0,9,0,9]
-  residual_rate_lst: [0,1,  0,1,  0,1,  0,0,  1,0,  1,0,  1,0]
-# 残差neighbor，比如1925是与上一层6890中的对应顶点，用于下采样/上采样（而不是1925的邻接顶点）
-# 卷积neighbor，本层顶点的邻接顶点，比如6890网格本身的邻接顶点
+  weight_num_lst: [17,17,17,17,17,17,17,17] # 基系数
+  residual_rate_lst: [0,0, 0,0, 0,0, 0,0]
+# 残差neighbor，比如1925是与上一层6890中的对应顶点，用于下采样/上采样，主要是没有升维了直接融合
+# 卷积neighbor，也是根据上层顶点的邻接/对应顶点，融合邻接顶点的信息，比如6890网格本身的邻接顶点
 # pool0 32维 (6890, 21) 10 卷积
 # pool1 64维 (1925, 65) 32 残差 6890 -> 1925
 # pool2 64维 (1925, 43) 21 卷积

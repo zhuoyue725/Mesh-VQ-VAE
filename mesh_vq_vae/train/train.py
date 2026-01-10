@@ -15,7 +15,31 @@ from ..utils.eval import *
 from statistics import mean
 from loguru import logger
 import os
+import numpy as np
 
+def extract_400_vertices(data, indices_path='/home/zzb/pydata/recons/MEGA/Mesh-VQ-VAE/body_models/nearest_indices_400.npy'):
+    """
+    从 [16, 6890, 3] 的数据中提取指定的 400 个顶点。
+    
+    参数:
+    data: torch.Tensor, shape 为 [batch_size, 6890, 3]
+    indices_path: npy 文件的路径
+    
+    返回:
+    torch.Tensor, shape 为 [batch_size, 400, 3]
+    """
+    # 1. 加载索引并转换为 torch.LongTensor
+    indices_np = np.load(indices_path)
+    indices_torch = torch.from_numpy(indices_np).long()
+    
+    # 2. 确保索引张量与数据在同一个设备上 (CPU/GPU)
+    indices_torch = indices_torch.to(data.device)
+    
+    # 3. 使用高级索引提取顶点
+    # data[:, indices_torch, :] 会在第 1 维按照索引顺序取出数据
+    extracted_data = data[:, indices_torch, :]
+    
+    return extracted_data
 
 class MeshVQVAE_Train(Train):
     def __init__(
@@ -100,6 +124,7 @@ class MeshVQVAE_Train(Train):
             for data in self.training_loader:
                 data = data.to(self.device)
                 self.optimizer.zero_grad()
+                data = extract_400_vertices(data)
                 vq_loss, data_recon, perplexity = self.model(data)
                 recon_error = v2v(data, data_recon)
                 loss = recon_error + vq_loss
