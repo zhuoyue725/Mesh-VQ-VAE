@@ -1,0 +1,46 @@
+train:
+  batch: 16
+  lr: 5e-5
+  device: 'cuda'
+  epochs: 500
+  workers: 8
+  train_steps: 500
+  eval_steps: 50
+  
+  
+model:
+  num_embeddings: 512
+  embedding_dim: 9
+  commitment_cost: 0.25
+  decay: 0.99
+  num_quantizer: 1
+  
+
+modelconv:
+  batch: 16
+  connection_folder: body_models/ConnectionMatrices/
+  initial_connection_fn: body_models/ConnectionMatrices/_pool0.npy
+  connection_layer_lst: ["pool4", "pool5", "pool6","pool7",
+  "unpool7","unpool6", "unpool5","unpool4"]
+  channel_lst: [ 32, 64, 128, 9, 
+  128, 64, 32, 3] # 每个顶点的特征维度/坐标维度
+  weight_num_lst: [17,0, 9,0, 9,0, 9,9, 0,9,0,9,0,9]
+  residual_rate_lst: [0,1,  0,1,  0,1,  0,0,  1,0,  1,0,  1,0]
+# 残差neighbor，比如1925是与上一层6890中的对应顶点，用于下采样/上采样（而不是1925的邻接顶点）
+# 卷积neighbor，本层顶点的邻接顶点，比如6890网格本身的邻接顶点
+# pool0 32维 (6890, 21) 10 卷积
+# pool1 64维 (1925, 65) 32 残差 6890 -> 1925
+# pool2 64维 (1925, 43) 21 卷积
+# pool3 128维 (400, 113) 56 残差 1925 -> 400
+# pool4 128维 (400, 53) 26 卷积
+# pool5 9维 (54, 133) 66 残差 400 -> 54
+# pool6 128维 (54, 39) 19 卷积
+# pool7 128维 (7,67) 33 残差 54 -> 7
+dataset:
+  train_path: 'datasets/bedlam_animations'
+  finetune_path: 'datasets/3DPW/train'
+  val_path: 'datasets/3DPW/3DPW_validation.npz'
+  test_path: 'datasets/3DPW/3DPW_test.npz'
+
+
+checkpoint: "checkpoint/mesh-vqvae_54"

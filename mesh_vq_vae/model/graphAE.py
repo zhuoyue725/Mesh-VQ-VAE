@@ -88,30 +88,33 @@ class FullyConvAE(nn.Module):
             weight_num = self.weight_num_lst[l]
             residual_rate = self.residual_rate_lst[l]
 
-            connection_info = np.load(self.connection_layer_fn_lst[l])
+            connection_info = np.load(self.connection_layer_fn_lst[l]) # (N, 1+2*max_neighbor_num)
+            # 例如([ 7, 0, 0, 2, 1, 1, 1, 3, 1, 133, 1,132, 1, 134, 1, 6890, -1, 6890, -1, 6890, -1]
+            # 7 表示7个邻接顶点，0，2，1，3，133，132，134，其他无效就是6890
+            # 权重dis分别是0 1 1 1 1 1 1，无效就是-1
             out_point_num = connection_info.shape[0]
             neighbor_num_lst = torch.FloatTensor(
                 connection_info[:, 0].astype(float)
-            ).cuda()  # out_point_num*1
+            ).cuda()  # out_point_num*1 每个顶点的有效邻接顶点数量
             neighbor_id_dist_lstlst = connection_info[
                 :, 1:
-            ]  # out_point_num*(max_neighbor_num*2)
+            ]  # out_point_num*(max_neighbor_num*2) 每个顶点的邻接顶点id+dist
             neighbor_id_lstlst = neighbor_id_dist_lstlst.reshape(
                 (out_point_num, -1, 2)
             )[
                 :, :, 0
-            ]  # out_point_num*max_neighbor_num
+            ]  # out_point_num*max_neighbor_num 
             neighbor_id_lstlst = torch.LongTensor(neighbor_id_lstlst).cuda()
             max_neighbor_num = neighbor_id_lstlst.shape[1]
             avg_neighbor_num = round(neighbor_num_lst.mean().item())
             effective_w_weights_rate = neighbor_num_lst.sum() / float(
                 max_neighbor_num * out_point_num
             )
-            effective_w_weights_rate = round(effective_w_weights_rate.item(), 3)
+            effective_w_weights_rate = round(effective_w_weights_rate.item(), 3) # 这个没有用到吧
 
             pc_mask = torch.ones(in_point_num + 1).cuda()
             pc_mask[in_point_num] = 0
-            neighbor_mask_lst = pc_mask[
+            neighbor_mask_lst = pc_mask[ # 每个顶点有效邻接顶点1，无效为 0  [6890, 10]
                 neighbor_id_lstlst
             ].contiguous()  # out_pn*max_neighbor_num neighbor is 1 otherwise 0
 
@@ -298,33 +301,35 @@ class FullyConvAE(nn.Module):
         device = in_pc.get_device()
         if device < 0:
             device = "cpu"
-
+        # [16, 6891, 10]
         in_pc_pad = torch.cat(
             (in_pc, torch.zeros(batch, 1, in_channel).to(device)), 1
         )  # batch*(in_pn+1)*in_channel
-
+        # 每个顶点的邻接点坐标/向量 [16, 6890, 10, 3]
         in_neighbors = in_pc_pad[
             :, neighbor_id_lstlst.to(device)
         ]  # batch*out_pn*max_neighbor_num*in_channel
 
         ####compute output of convolution layer####
-        out_pc_conv = zeros_batch_outpn_outchannel.clone()
+        out_pc_conv = zeros_batch_outpn_outchannel.clone() # [16, 6890, 32] 全0
 
         if len(conv_layer) != 0:
             (
                 weights,
                 bias,
             ) = conv_layer  # weight_num*(out_channel*in_channel)   out_point_num* max_neighbor_num* weight_num
-
+            # weights：[6890, 10, 32, 3] in_neighbors: [16, 6890, 10, 3]
+            # out_neighbors: [16, 6890, 10, 32]
+            # 对每个顶点的邻接顶点进行升维，得到邻接顶点对应的新的 32维 特征向量（高维空间坐标）此处已加权，全0
             out_neighbors = torch.einsum(
                 "pmoi,bpmi->bpmo", [weights.to(device), in_neighbors]
             )  # batch*out_pn*max_neighbor_num*out_channel
-
+            # [16, 6890, 32] 对邻居向量直接求和, 每个顶点吸收邻居信息后的“加权总和”
             out_pc_conv = out_neighbors.sum(2)
 
-            out_pc_conv = out_pc_conv + bias
+            out_pc_conv = out_pc_conv + bias # [32] bias每个顶点的基础形变位移？
 
-            if is_final_layer == False:
+            if is_final_layer == False: # 最后一层不激活
                 out_pc_conv = self.relu(
                     out_pc_conv
                 )  ##self.relu is defined in the init function
@@ -334,10 +339,10 @@ class FullyConvAE(nn.Module):
         ####compute output of residual layer####
         out_pc_res = zeros_batch_outpn_outchannel.clone()
 
-        if len(residual_layer) != 0:
+        if len(residual_layer) != 0: # 第一层没有
             (
-                weight_res,
-                p_neighbors,
+                weight_res, # ''
+                p_neighbors, # 第二层是 [1925, 32])  vdPool (Vertex Density Pool) 中的池化权重，表示邻接顶点的权重
             ) = residual_layer  # out_channel*in_channel  out_pn*max_neighbor_num
 
             if in_channel != out_channel:
@@ -347,14 +352,14 @@ class FullyConvAE(nn.Module):
             if in_pn == out_pn:
                 out_pc_res = in_pc_pad[:, 0:in_pn].clone()
             else:
-                in_neighbors = in_pc_pad[
+                in_neighbors = in_pc_pad[ # 邻接顶点特征 [16, 1925, 32, 32] in_pc_pad是[16, 6891, 32]，1925中每个通过6890中指定的32顶点加权得到
                     :, neighbor_id_lstlst.to(device)
                 ]  # batch*out_pn*max_neighbor_num*out_channel
-                out_pc_res = torch.einsum(
+                out_pc_res = torch.einsum( # [16, 1925, 32] 理解是下采样：1925顶点是对6890中指定的32顶点加权得到
                     "pm,bpmo->bpo", [p_neighbors.to(device), in_neighbors]
-                )
+                ) # p_neighbors: [1925, 32] 这个只是0-1的权重学习得到 , in_neighbors:[16, 1925, 32, 32] 这个是顶点的具体向量值，从上一层的6890直接索引得到
 
-        out_pc = out_pc_conv.to(device) * np.sqrt(1 - residual_rate) + out_pc_res.to(
+        out_pc = out_pc_conv.to(device) * np.sqrt(1 - residual_rate) + out_pc_res.to( # 1层 out_pc_conv是1925的全0，out_pc_res是通过6890中加权得到
             device
         ) * np.sqrt(residual_rate)
 
@@ -381,13 +386,13 @@ class FullyConvAE(nn.Module):
             neighbor_mask_lst,
             zeros_batch_outpn_outchannel,
         ) = layer_info
-
+        # [16, 6890, 3] -> [16, 6891, 3]
         in_pc_pad = torch.cat(
             (in_pc, torch.zeros(batch, 1, in_channel).cuda()), 1
         )  # batch*(in_pn+1)*in_channel
-
+        # [16, 6890, 10, 3] 每个顶点的邻接顶点，10表示最大邻接数 6890表示 无
         in_neighbors = in_pc_pad[
-            :, neighbor_id_lstlst
+            :, neighbor_id_lstlst # 邻接表 [6890, 10]
         ]  # batch*out_pn*max_neighbor_num*in_channel
 
         ####compute output of convolution layer####
@@ -395,18 +400,18 @@ class FullyConvAE(nn.Module):
 
         if len(conv_layer) != 0:
             (
-                weights,
-                bias,
-                raw_w_weights,
+                weights, # [9, 96] = [9, 32*3] 9是系数，32*3是基矩阵，如果每个都存储就是 6980 * 96
+                bias, # [32]
+                raw_w_weights, # [6890, 10, 9]
             ) = conv_layer  # weight_num*(out_channel*in_channel)   out_point_num* max_neighbor_num* weight_num
-
-            w_weights = raw_w_weights * neighbor_mask_lst.view(
+            # neighbor_mask_lst [6890, 10]
+            w_weights = raw_w_weights * neighbor_mask_lst.view(  # [6890, 10, 9] 每个邻接顶点的基矩阵系数
                 out_pn, max_neighbor_num, 1
             ).repeat(
                 1, 1, weight_num
             )  # out_pn*max_neighbor_num*weight_num
 
-            weights = torch.einsum(
+            weights = torch.einsum( # [6890, 10, 32, 3]
                 "pmw,wc->pmc", [w_weights, weights]
             )  # out_pn*max_neighbor_num*(out_channel*in_channel)
             weights = weights.view(out_pn, max_neighbor_num, out_channel, in_channel)
@@ -441,7 +446,7 @@ class FullyConvAE(nn.Module):
                 out_pc_res = in_pc_pad[:, 0:in_pn].clone()
             else:
                 in_neighbors = in_pc_pad[
-                    :, neighbor_id_lstlst
+                    :, neighbor_id_lstlst # 这个邻接，如果400从1925采样，那么索引最大就是1925
                 ]  # batch*out_pn*max_neighbor_num*out_channel
 
                 p_neighbors = torch.abs(p_neighbors_raw) * neighbor_mask_lst
